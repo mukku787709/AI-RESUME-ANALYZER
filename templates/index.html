@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Resume Analyzer — ATS &amp; Impact Studio</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <path d="m9 15 2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1>AI Resume Analyzer</h1>
+          <p class="subtitle">ATS compatibility, keyword gap analysis &amp; STAR bullet coach</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="providerStatusBadge" class="status-pill status-local">Local ATS Engine Ready</span>
+        <button id="toggleSettingsBtn" class="btn btn-ghost btn-sm" type="button">
+          AI Settings
+        </button>
+      </div>
+    </header>
+
+    <section id="settingsDrawer" class="settings-drawer hidden" aria-label="AI Provider Settings">
+      <div class="settings-grid">
+        <div class="field">
+          <label for="aiProviderSelect">Analysis Engine</label>
+          <select id="aiProviderSelect">
+            <option value="auto">Auto (Use API key if set, else Local)</option>
+            <option value="local">Local NLP + ATS Engine Only (Offline)</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI / Compatible</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="apiKeyInput">API Key (Optional, stored in browser session)</label>
+          <input id="apiKeyInput" type="password" placeholder="GEMINI_API_KEY or sk-..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="modelInput">Model Override (Optional)</label>
+          <input id="modelInput" type="text" placeholder="e.g. gemini-2.5-flash or gpt-4o-mini" />
+        </div>
+        <div class="field" id="baseUrlField">
+          <label for="baseUrlInput">OpenAI Base URL (Optional)</label>
+          <input id="baseUrlInput" type="text" placeholder="https://api.openai.com/v1" />
+        </div>
+      </div>
+      <p class="settings-note">
+        Works 100% offline with zero API keys via the deterministic ATS &amp; NLP engine. Add a Gemini or OpenAI key (or set <code>GEMINI_API_KEY</code> / <code>OPENAI_API_KEY</code> in <code>.env</code>) to unlock executive critique, tailored summaries, and interview prep.
+      </p>
+    </section>
+
+    <main class="main-grid">
+      <!-- Input Panel -->
+      <section class="panel input-panel" aria-label="Resume and Job Description Input">
+        <div class="panel-header">
+          <h2>1. Resume &amp; Target Role</h2>
+          <div class="sample-bar" id="sampleBar" aria-label="Load sample resume">
+            <span class="sample-label">Try sample:</span>
+          </div>
+        </div>
+
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload resume file">
+          <input id="fileInput" type="file" accept=".pdf,.docx,.txt,.md,.markdown,.rtf" hidden />
+          <div class="drop-zone-content">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <div>
+              <strong>Drop your resume here</strong> or <span class="link-accent">browse file</span>
+              <div class="drop-meta">Supports PDF, DOCX, TXT, MD, RTF (max 10 MB)</div>
+            </div>
+          </div>
+          <div id="uploadStatus" class="upload-status hidden"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="resumeText">Resume Text</label>
+            <span id="resumeCounter" class="counter">0 words</span>
+          </div>
+          <textarea id="resumeText" rows="12" placeholder="Paste your resume text here or upload a PDF/DOCX above..."></textarea>
+        </div>
+
+        <div class="field">
+          <label for="targetRoleInput">Target Role (Optional)</label>
+          <input id="targetRoleInput" type="text" placeholder="e.g. Senior Full-Stack Engineer" />
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="jobDescription">Target Job Description (Optional, recommended for keyword matching)</label>
+            <span id="jdCounter" class="counter">0 words</span>
+          </div>
+          <textarea id="jobDescription" rows="7" placeholder="Paste the job description to compute skill gaps and keyword match %..."></textarea>
+        </div>
+
+        <div class="input-actions">
+          <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
+          <button id="analyzeBtn" class="btn btn-primary" type="button">
+            <span class="btn-label">Analyze Resume</span>
+            <span class="spinner hidden" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+      </section>
+
+      <!-- Results Panel -->
+      <section class="panel results-panel" aria-label="Analysis Results">
+        <div id="emptyState" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              <path d="M8 11h6"/>
+              <path d="M11 8v6"/>
+            </svg>
+          </div>
+          <h3>Ready to audit your resume</h3>
+          <p>
+            Upload a resume or pick one of the samples on the left to get an instant ATS score, quantified impact audit, keyword gap breakdown, and bullet-by-bullet rewrites.
+          </p>
+        </div>
+
+        <div id="resultsContainer" class="results-container hidden">
+          <!-- Hero Score Summary -->
+          <div class="score-hero">
+            <div class="score-ring-wrap">
+              <svg class="score-ring" viewBox="0 0 120 120">
+                <circle class="ring-bg" cx="60" cy="60" r="52" />
+                <circle id="scoreRingFill" class="ring-fill" cx="60" cy="60" r="52" />
+              </svg>
+              <div class="score-ring-center">
+                <span id="overallScoreValue" class="score-number">0</span>
+                <span id="overallGradeBadge" class="grade-badge">-</span>
+              </div>
+            </div>
+
+            <div class="score-hero-info">
+              <div class="hero-badges">
+                <span id="analysisModeBadge" class="badge badge-info">Local ATS Engine</span>
+                <span id="targetRoleBadge" class="badge badge-neutral hidden"></span>
+              </div>
+              <h2 id="verdictText">Analysis complete</h2>
+              <div id="quickStats" class="quick-stats"></div>
+              <div class="export-bar">
+                <button id="exportMdBtn" class="btn btn-sm btn-outline" type="button">Export Markdown</button>
+                <button id="exportJsonBtn" class="btn btn-sm btn-outline" type="button">Export JSON</button>
+                <button id="printBtn" class="btn btn-sm btn-ghost" type="button">Print</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="aiWarningBanner" class="warning-banner hidden"></div>
+
+          <!-- Subscores -->
+          <div id="subscoresGrid" class="subscores-grid"></div>
+
+          <!-- Tabs -->
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-tab="overview" role="tab" aria-selected="true">Action Plan &amp; Audit</button>
+            <button class="tab" data-tab="keywords" role="tab" aria-selected="false">Keywords &amp; Skills</button>
+            <button class="tab" data-tab="bullets" role="tab" aria-selected="false">Bullet Coach</button>
+            <button class="tab" data-tab="ai" role="tab" aria-selected="false">AI Deep-Dive</button>
+          </div>
+
+          <!-- Tab Panels -->
+          <div id="tab-overview" class="tab-panel active"></div>
+          <div id="tab-keywords" class="tab-panel"></div>
+          <div id="tab-bullets" class="tab-panel"></div>
+          <div id="tab-ai" class="tab-panel"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
